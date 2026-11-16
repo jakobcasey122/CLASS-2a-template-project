@@ -41,6 +41,10 @@ class PygameEngine(BaseEngine):
         self.onset_glow = 0
         self.onset_glow_fade = 2
         self.alpha = 0
+
+        # centroid box
+        self.centroid_height = 0
+        self.smooth_centroid_box_height = 0
     
         # features normalised
         self.treble_normalised = 0
@@ -289,8 +293,10 @@ class PygameEngine(BaseEngine):
             self.onset_glow = self.onset_normalised
         self.alpha = self.onset_glow * 100 # 100 is strongest glow
         self.onset_glow_colour = (255, 255, 255, self.alpha)
-        
 
+        # centroid box update
+        self.centroid_height = self.centroid_normalised * -self.default_feature_height # minus makes the bar go up
+        
         # isolate mode logic overwrites screen space share values
         if self.isolate_mode == True and self.selected_feature == 1: 
             self.bass_width_share = self.width
@@ -396,6 +402,7 @@ class PygameEngine(BaseEngine):
 
         # height smoothing
         self.smooth_feature_height = self.smooth_feature_height + (self.feature_height - self.smooth_feature_height) * (1 - math.exp(-self.smoothing_rate * dt))
+        self.smooth_centroid_box_height = self.smooth_centroid_box_height + (self.centroid_height - self.smooth_centroid_box_height) * (1 - math.exp(-self.smoothing_rate * dt))
        
        
        
@@ -469,6 +476,16 @@ class PygameEngine(BaseEngine):
                     int(self.smooth_feature_height)
                 ), 
             self.onset_glow_colour
+        )
+
+        # centroid box
+        pygame.gfxdraw.box(self.screen, pygame.Rect(
+                    1800,
+                    1000,
+                    100,
+                    self.smooth_centroid_box_height
+                ),
+            self.centroid_colour
         )
 
         # buttons
