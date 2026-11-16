@@ -6,7 +6,6 @@ import math
 from engines.base_engine import BACKGROUND_COLOR, BaseEngine
 from audio.pipeline import AudioPipeline
 
-USE_DELTA_TIME = True 
 
 class PygameEngine(BaseEngine): 
     def setup(self) -> None: # these are values to be stored in by update and used in render
@@ -16,6 +15,7 @@ class PygameEngine(BaseEngine):
 
         self.mouse_pos = (0, 0)
         self.clock = pygame.time.Clock()
+        self.delta_time = True
 
         # ISOLATE MODE
         self.isolate_mode = False
@@ -37,6 +37,11 @@ class PygameEngine(BaseEngine):
         self.total_features = 5
         self.total_feature_boxes = 4
 
+        # onset glow 
+        self.onset_glow = 0
+        self.onset_glow_fade = 2
+        self.alpha = 0
+    
         # features normalised
         self.treble_normalised = 0
         self.mid_normalised = 0
@@ -67,11 +72,11 @@ class PygameEngine(BaseEngine):
         self.selected_feature = 1
 
         # feature default colours
-        self.bass_colour = (153, 0, 115)
-        self.treble_colour = (51, 204, 255)
+        self.bass_colour = (92, 0, 69)
+        self.treble_colour = (31, 122, 153)
         self.mid_colour = (153, 51, 255)
-        self.centroid_colour = (102, 255, 102)
-        self.onset_colour = (153, 153, 0)
+        self.centroid_colour = (92, 31, 153)
+        self.onset_colour = (61, 153, 61)
 
         # feature bar height
         self.feature_height = self.height * 0.75
@@ -167,28 +172,28 @@ class PygameEngine(BaseEngine):
 
         # feature selection highlight changes the colour of the box and text for the selected feauture
         if self.selected_feature == 1:
-            self.bass_colour = (204, 128, 185) # makes the box and text lighter to show its selected
+            self.bass_colour = (153, 0, 115) # makes the box and text lighter to show its selected
             self.bass_text = self.feature_font.render(">  Bass", True, self.bass_colour)
         else:
-            self.bass_colour = (153, 0, 115)
+            self.bass_colour = (92, 0, 69)
             self.bass_text = self.feature_font.render("  Bass", True, self.bass_colour)
         if self.selected_feature == 2:
-            self.treble_colour = (76, 255, 255)
+            self.treble_colour = (51, 204, 255)
             self.treble_text = self.feature_font.render(">  Treble", True, self.treble_colour)
         else:
-            self.treble_colour = (51, 204, 255)
+            self.treble_colour = (31, 122, 153)
             self.treble_text = self.feature_font.render("  Treble", True, self.treble_colour)
         if self.selected_feature == 3:
-            self.mid_colour = (229, 76, 255)
+            self.mid_colour = (153, 51, 255)
             self.mid_text = self.feature_font.render(">  Mid", True, self.mid_colour)
         else:
             self.mid_colour = (153, 51, 255)
             self.mid_text = self.feature_font.render("  Mid", True, self.mid_colour)
         if self.selected_feature == 4:
-            self.centroid_colour = (153, 255, 153)
+            self.centroid_colour = (102, 255, 102)
             self.centroid_text = self.feature_font.render(">  Centroid", True, self.centroid_colour)
         else:
-            self.centroid_colour = (102, 255, 102)
+            self.centroid_colour = (92, 31, 153)
             self.centroid_text = self.feature_font.render("  Centroid", True, self.centroid_colour)
         if self.selected_feature == 5:
             self.onset_colour = (204, 204, 102)
@@ -198,7 +203,7 @@ class PygameEngine(BaseEngine):
             self.onset_text = self.feature_font.render("  Onset", True, self.onset_colour)
 
         # dt logic
-        if USE_DELTA_TIME == True:
+        if self.delta_time == True:
             dt = self.clock.tick(self.target_fps) / 1000.0 # real time frames
         else:
             dt = 1 / self.target_fps # every frame takes the same time
@@ -275,6 +280,16 @@ class PygameEngine(BaseEngine):
             self.treble_width_share = self.width / self.total_feature_boxes
             self.mid_width_share = self.width / self.total_feature_boxes
             self.centroid_width_share = self.width / self.total_feature_boxes
+
+        # onset glow update
+        self.onset_glow = self.onset_glow - self.onset_glow_fade * dt # glow fades over time
+        if self.onset_glow < 0: # stops the glow from going below 0
+            self.onset_glow = 0
+        if self.onset_normalised > self.onset_glow: # sets glow to normalised value if its higher
+            self.onset_glow = self.onset_normalised
+        self.alpha = self.onset_glow * 100 # 100 is strongest glow
+        self.onset_glow_colour = (255, 255, 255, self.alpha)
+        
 
         # isolate mode logic overwrites screen space share values
         if self.isolate_mode == True and self.selected_feature == 1: 
@@ -444,6 +459,16 @@ class PygameEngine(BaseEngine):
                     int(self.smooth_feature_height)
                 ), 
             self.centroid_colour
+        )
+
+        # onset glow rectangle
+        pygame.gfxdraw.box(self.screen, pygame.Rect(
+                    0, 
+                    int(self.default_feature_height - self.smooth_feature_height), 
+                    self.width, 
+                    int(self.smooth_feature_height)
+                ), 
+            self.onset_glow_colour
         )
 
         # buttons
