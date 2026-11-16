@@ -3,13 +3,8 @@ import pygame.gfxdraw
 import time
 import math
 
-from audio import pipeline
 from engines.base_engine import BACKGROUND_COLOR, BaseEngine
 from audio.pipeline import AudioPipeline
-
-
-pipeline = AudioPipeline(file_path="audio/track.wav")
-pipeline.load()
 
 USE_DELTA_TIME = True 
 
@@ -22,27 +17,29 @@ class PygameEngine(BaseEngine):
         self.mouse_pos = (0, 0)
         self.clock = pygame.time.Clock()
 
+        # ISOLATE MODE
+        self.isolate_mode = False
+
         # feature storage
         self.features = {}
-        self.biggest_amplitude = 0.0000001 # python cant divide by 0
-        self.biggest_bass = 0.0000001
+        self.biggest_bass = 0.0000001 # python cant divide by 0
         self.biggest_mid = 0.0000001
         self.biggest_treble = 0.0000001
         self.biggest_centroid = 0.0000001
         self.biggest_onset = 0.0000001
 
-        self.smallest_amplitude = 100000000000 
         self.smallest_bass = 10000000000
         self.smallest_mid = 10000000000
         self.smallest_treble = 10000000000
         self.smallest_centroid = 10000000000
         self.smallest_onset = 10000000000
 
+        self.total_features = 5
+
         # features normalised
         self.treble_normalised = 0
         self.mid_normalised = 0
         self.bass_normalised = 0
-        self.amplitude_normalised = 0
         self.centroid_normalised = 0
         self.onset_normalised = 0
 
@@ -56,11 +53,11 @@ class PygameEngine(BaseEngine):
 
         # smoothing is 1 - math.exp(-rate * delta_time)
         self.smoothing_rate = 6
-        self.smooth_bass = self.width / 2 # the bars slide away from the middle, where they would be on frame 0
-        self.smooth_treble = self.width / 2
-        self.smooth_mid = self.width / 2
-        self.smooth_centroid = self.width / 2
-        self.smooth_onset = self.width / 2
+        self.smooth_bass = self.width / self.total_features # the bars slide away from equal share, where they would be on frame 0
+        self.smooth_treble = self.width / self.total_features
+        self.smooth_mid = self.width / self.total_features
+        self.smooth_centroid = self.width / self.total_features
+        self.smooth_onset = self.width / self.total_features
 
         # feature selection
         self.bass_selection = 1
@@ -71,27 +68,37 @@ class PygameEngine(BaseEngine):
         self.selected_feature = 1
 
         # feature default colours
-        self.bass_colour = pygame.color.Color("Red")
-        self.treble_colour = pygame.color.Color("Blue")
-        self.mid_colour = pygame.color.Color("Magenta")
-        self.centroid_colour = pygame.color.Color("Cyan")
-        self.onset_colour = pygame.color.Color("Yellow")
+        self.bass_colour = (153, 0, 115)
+        self.treble_colour = (51, 204, 255)
+        self.mid_colour = (153, 51, 255)
+        self.centroid_colour = (102, 255, 102)
+        self.onset_colour = (153, 153, 0)
 
-        # amplitude circle
-        self.amp_position_x = 640
-        self.amp_position_y = 360
-        self.amplitude_radius = 100
-        self.circle_speed = 120 
+        # feature bar height
+        self.feature_height = self.height * 0.75
+        self.default_feature_height = self.height * 0.75
+        self.smooth_feature_height = self.default_feature_height
+
+        # # amplitude circle
+        # self.amp_position_x = 640
+        # self.amp_position_y = 360
+        # self.amplitude_radius = 100
+        # self.circle_speed = 120 
 
         # buttons
-        self.button_left = pygame.Rect(700, 900, 250, 150)
-        self.button_right = pygame.Rect(1000, 900, 250, 150)
+        self.button_left = pygame.Rect(570, 900, 250, 130)
+        self.button_right = pygame.Rect(1130, 900, 250, 130)
+        self.button_select = pygame.Rect(850, 900, 250, 130)
         self.clicked = False
 
         # button text
         self.button_font = pygame.font.Font(None, 40) # loads font (none is pygame default)
         self.button_left_text = self.button_font.render("Left", True, (0, 0, 0)) # text to image
         self.button_right_text = self.button_font.render("Right", True, (0, 0, 0))
+        self.button_select_text = self.button_font.render("Select", True, (0, 0, 0))
+
+        # stat sheet and feature text
+        self.feature_font = pygame.font.Font(None, 50)
 
         # dt
         self.dt_warning = False
@@ -117,43 +124,79 @@ class PygameEngine(BaseEngine):
 
         # mouse collision and only allowing 1 click
         if self.button_left.collidepoint(self.mouse_pos): # if they are hovering left button
-            if pygame.mouse.get_pressed()[0] == 1 and self.clicked == False:
+            if pygame.mouse.get_pressed()[0] == True and self.clicked == False:
                 self.selected_feature = self.selected_feature - 1
                 if self.selected_feature < 1: # left button on first feature goes to last feature
-                    self.selected_feature = 5
+                    self.selected_feature = self.total_features 
                 self.clicked = True
         if self.button_right.collidepoint(self.mouse_pos): # if they are hovering right button
-            if pygame.mouse.get_pressed()[0] == 1 and self.clicked == False:
+            if pygame.mouse.get_pressed()[0] == True and self.clicked == False:
                 self.selected_feature = self.selected_feature + 1
-                if self.selected_feature > 5: # right button on last feature goes to first feature
+                if self.selected_feature > self.total_features: # right button on last feature goes to first feature
                     self.selected_feature = 1
                 self.clicked = True
 
+        if self.button_select.collidepoint(self.mouse_pos): # turns isolation mode on or off by clicking button
+            if pygame.mouse.get_pressed()[0] == True and self.clicked == False and self.isolate_mode == False:
+                self.isolate_mode = True
+                self.clicked = True
+            elif pygame.mouse.get_pressed()[0] == True and self.clicked == False and self.isolate_mode == True:
+                self.isolate_mode = False
+                self.clicked = True
+
+        if self.isolate_mode == True: # changes text inside the select button
+            self.button_select_text = self.button_font.render("Deselect", True, (0, 0, 0))
+        else: 
+            self.button_select_text = self.button_font.render("Select", True, (0, 0, 0))
+
         # reset click
-        if pygame.mouse.get_pressed()[0] == 0:
+        if pygame.mouse.get_pressed()[0] == False:
             self.clicked = False
 
-        # feature selection highlight
+        # feature text has to be updated for feature selection highlight
+        if self.isolate_mode == False:
+            self.bass_text = self.feature_font.render("  Bass", True, self.bass_colour)
+            self.treble_text = self.feature_font.render("  Treble", True, self.treble_colour)
+            self.mid_text = self.feature_font.render("  Mid", True, self.mid_colour)
+            self.centroid_text = self.feature_font.render("  Centroid", True, self.centroid_colour)
+            self.onset_text = self.feature_font.render("  Onset", True, self.onset_colour)
+
+            # stat sheet text doesnt show if isolate mode is off
+            self.stat_highest_text = self.feature_font.render("", True, self.bass_colour)
+            self.stat_lowest_text = self.feature_font.render("", True, self.bass_colour)
+            self.stat_current_text = self.feature_font.render("", True, self.bass_colour)
+
+        # feature selection highlight changes the colour of the box and text for the selected feauture
         if self.selected_feature == 1:
-            self.bass_colour = pygame.color.Color("Azure")
+            self.bass_colour = (204, 128, 185) # makes the box and text lighter to show its selected
+            self.bass_text = self.feature_font.render(">  Bass", True, self.bass_colour)
         else:
-            self.bass_colour = pygame.color.Color("Red")
+            self.bass_colour = (153, 0, 115)
+            self.bass_text = self.feature_font.render("  Bass", True, self.bass_colour)
         if self.selected_feature == 2:
-            self.treble_colour = pygame.color.Color("Azure")
+            self.treble_colour = (76, 255, 255)
+            self.treble_text = self.feature_font.render(">  Treble", True, self.treble_colour)
         else:
-            self.treble_colour = pygame.color.Color("Blue")
+            self.treble_colour = (51, 204, 255)
+            self.treble_text = self.feature_font.render("  Treble", True, self.treble_colour)
         if self.selected_feature == 3:
-            self.mid_colour = pygame.color.Color("Azure")
+            self.mid_colour = (229, 76, 255)
+            self.mid_text = self.feature_font.render(">  Mid", True, self.mid_colour)
         else:
-            self.mid_colour = pygame.color.Color("Magenta")
+            self.mid_colour = (153, 51, 255)
+            self.mid_text = self.feature_font.render("  Mid", True, self.mid_colour)
         if self.selected_feature == 4:
-            self.centroid_colour = pygame.color.Color("Azure")
+            self.centroid_colour = (153, 255, 153)
+            self.centroid_text = self.feature_font.render(">  Centroid", True, self.centroid_colour)
         else:
-            self.centroid_colour = pygame.color.Color("Cyan")
+            self.centroid_colour = (102, 255, 102)
+            self.centroid_text = self.feature_font.render("  Centroid", True, self.centroid_colour)
         if self.selected_feature == 5:
-            self.onset_colour = pygame.color.Color("Azure")
+            self.onset_colour = (204, 204, 102)
+            self.onset_text = self.feature_font.render(">  Onset", True, self.onset_colour)
         else:
-            self.onset_colour = pygame.color.Color("Yellow")
+            self.onset_colour = (153, 153, 0)
+            self.onset_text = self.feature_font.render("  Onset", True, self.onset_colour)
 
         # dt logic
         if USE_DELTA_TIME == True:
@@ -176,8 +219,6 @@ class PygameEngine(BaseEngine):
         #     self.circle_speed = 120
 
         # feature storage update
-        if self.features.get("amplitude", 0) > self.biggest_amplitude: 
-            self.biggest_amplitude = self.features.get("amplitude", 0)
         if self.features.get("bass", 0) > self.biggest_bass:
             self.biggest_bass = self.features.get("bass", 0)
         if self.features.get("treble", 0) > self.biggest_treble:
@@ -189,8 +230,6 @@ class PygameEngine(BaseEngine):
         if self.features.get("onset", 0) > self.biggest_onset:
             self.biggest_onset = self.features.get("onset", 0)
 
-        if self.features.get("amplitude", 0) < self.smallest_amplitude:
-            self.smallest_amplitude = self.features.get("amplitude", 0)
         if self.features.get("bass", 0) < self.smallest_bass:
             self.smallest_bass = self.features.get("bass", 0)
         if self.features.get("treble", 0) < self.smallest_treble:
@@ -204,6 +243,7 @@ class PygameEngine(BaseEngine):
 
         # features normalised update
         if self.biggest_treble > self.smallest_treble:
+            # the raw value can't go outside the live smallest or biggest values, the division makes sure it will always be between 0 and 1
             self.treble_normalised = (self.features.get("treble", 0) - self.smallest_treble) / (self.biggest_treble - self.smallest_treble)
         else:
             self.treble_normalised = 0 # stops python from diving by 0 on the first frame
@@ -211,10 +251,6 @@ class PygameEngine(BaseEngine):
             self.bass_normalised = (self.features.get("bass", 0) - self.smallest_bass) / (self.biggest_bass - self.smallest_bass)
         else:
             self.bass_normalised = 0
-        if self.biggest_amplitude > self.smallest_amplitude:
-            self.amplitude_normalised = (self.features.get("amplitude", 0) - self.smallest_amplitude) / (self.biggest_amplitude - self.smallest_amplitude)
-        else:
-            self.amplitude_normalised = 0
         if self.biggest_mid > self.smallest_mid:
             self.mid_normalised = (self.features.get("mid", 0) - self.smallest_mid) / (self.biggest_mid - self.smallest_mid)
         else:
@@ -237,13 +273,113 @@ class PygameEngine(BaseEngine):
             self.centroid_width_share = self.centroid_normalised / self.total_share * self.width
             self.onset_width_share = self.onset_normalised / self.total_share * self.width
         else: # each rectangle gets an equal share of the screen if its 0 
-            self.bass_width_share = self.width / 5 # 5 is the number of features i've put into this logic
-            self.treble_width_share = self.width / 5
-            self.mid_width_share = self.width / 5
-            self.centroid_width_share = self.width / 5
-            self.onset_width_share = self.width / 5
+            self.bass_width_share = self.width / self.total_features
+            self.treble_width_share = self.width / self.total_features
+            self.mid_width_share = self.width / self.total_features
+            self.centroid_width_share = self.width / self.total_features
+            self.onset_width_share = self.width / self.total_features
 
-        # smoothing        starting point                    how far away it is                        smoothing equation
+        # isolate mode logic overwrites screen space share values
+        if self.isolate_mode == True and self.selected_feature == 1: 
+            self.bass_width_share = self.width
+            self.treble_width_share = 0
+            self.mid_width_share = 0
+            self.centroid_width_share = 0
+            self.onset_width_share = 0
+
+            self.bass_text = self.feature_font.render("  Bass", True, self.bass_colour)
+            self.treble_text = self.feature_font.render("", True, self.treble_colour)
+            self.mid_text = self.feature_font.render("", True, self.mid_colour)
+            self.centroid_text = self.feature_font.render("", True, self.centroid_colour)
+            self.onset_text = self.feature_font.render("", True, self.onset_colour)
+
+            self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_bass, 2)), True, self.bass_colour)
+            self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_bass, 2)), True, self.bass_colour)
+            self.stat_current_text = self.feature_font.render("Current: " + str(round(self.features.get("bass", 0), 2)), True, self.bass_colour)
+
+        elif self.isolate_mode == True and self.selected_feature == 2:
+            self.bass_width_share = 0
+            self.treble_width_share = self.width
+            self.mid_width_share = 0
+            self.centroid_width_share = 0
+            self.onset_width_share = 0
+
+            self.bass_text = self.feature_font.render("", True, self.bass_colour)
+            self.treble_text = self.feature_font.render("  Treble", True, self.treble_colour)
+            self.mid_text = self.feature_font.render("", True, self.mid_colour)
+            self.centroid_text = self.feature_font.render("", True, self.centroid_colour)
+            self.onset_text = self.feature_font.render("", True, self.onset_colour)
+
+            self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_treble, 2)), True, self.treble_colour)
+            self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_treble, 2)), True, self.treble_colour)
+            self.stat_current_text = self.feature_font.render("Current: " + str(round(self.features.get("treble", 0), 2)), True, self.treble_colour)
+
+        elif self.isolate_mode == True and self.selected_feature == 3:
+            self.bass_width_share = 0
+            self.treble_width_share = 0
+            self.mid_width_share = self.width
+            self.centroid_width_share = 0
+            self.onset_width_share = 0
+
+            self.bass_text = self.feature_font.render("", True, self.bass_colour)
+            self.treble_text = self.feature_font.render("", True, self.treble_colour)
+            self.mid_text = self.feature_font.render("  Mid", True, self.mid_colour)
+            self.centroid_text = self.feature_font.render("", True, self.centroid_colour)
+            self.onset_text = self.feature_font.render("", True, self.onset_colour)
+
+            self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_mid, 2)), True, self.mid_colour)
+            self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_mid, 2)), True, self.mid_colour)
+            self.stat_current_text = self.feature_font.render("Current: " + str(round(self.features.get("mid", 0), 2)), True, self.mid_colour)
+
+        elif self.isolate_mode == True and self.selected_feature == 4:
+            self.bass_width_share = 0
+            self.treble_width_share = 0
+            self.mid_width_share = 0
+            self.centroid_width_share = self.width
+            self.onset_width_share = 0
+
+            self.bass_text = self.feature_font.render("", True, self.bass_colour)
+            self.treble_text = self.feature_font.render("", True, self.treble_colour)
+            self.mid_text = self.feature_font.render("", True, self.mid_colour)
+            self.centroid_text = self.feature_font.render("  Centroid", True, self.centroid_colour)
+            self.onset_text = self.feature_font.render("", True, self.onset_colour)
+
+            self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_centroid, 2)), True, self.centroid_colour)
+            self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_centroid, 2)), True, self.centroid_colour)
+            self.stat_current_text = self.feature_font.render("Current: " + str(round(self.features.get("centroid", 0), 2)), True, self.centroid_colour)
+
+        elif self.isolate_mode == True and self.selected_feature == 5:
+            self.bass_width_share = 0
+            self.treble_width_share = 0
+            self.mid_width_share = 0
+            self.centroid_width_share = 0
+            self.onset_width_share = self.width
+
+            self.bass_text = self.feature_font.render("", True, self.bass_colour)
+            self.treble_text = self.feature_font.render("", True, self.treble_colour)
+            self.mid_text = self.feature_font.render("", True, self.mid_colour)
+            self.centroid_text = self.feature_font.render("", True, self.centroid_colour)
+            self.onset_text = self.feature_font.render("  Onset", True, self.onset_colour)
+
+            self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_onset, 2)), True, self.onset_colour)
+            self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_onset, 2)), True, self.onset_colour)
+            self.stat_current_text = self.feature_font.render("Current: " + str(round(self.features.get("onset", 0), 2)), True, self.onset_colour)
+
+        # feature height in isolate mode
+        if self.selected_feature == 1 and self.isolate_mode == True:
+            self.feature_height = self.bass_normalised * self.default_feature_height
+        elif self.selected_feature == 2 and self.isolate_mode == True:
+            self.feature_height = self.treble_normalised * self.default_feature_height
+        elif self.selected_feature == 3 and self.isolate_mode == True:
+            self.feature_height = self.mid_normalised * self.default_feature_height
+        elif self.selected_feature == 4 and self.isolate_mode == True:
+            self.feature_height = self.centroid_normalised * self.default_feature_height
+        elif self.selected_feature == 5 and self.isolate_mode == True:
+            self.feature_height = self.onset_normalised * self.default_feature_height
+        else:
+            self.feature_height = self.default_feature_height
+
+        # width smoothing   starting point                    how far away it is                        smoothing equation
         self.smooth_bass = self.smooth_bass + (self.bass_width_share - self.smooth_bass) * (1 - math.exp(-self.smoothing_rate * dt))
         self.smooth_treble = self.smooth_treble + (self.treble_width_share - self.smooth_treble) * (1 - math.exp(-self.smoothing_rate * dt))
         self.smooth_mid = self.smooth_mid + (self.mid_width_share - self.smooth_mid) * (1 - math.exp(-self.smoothing_rate * dt))
@@ -251,6 +387,8 @@ class PygameEngine(BaseEngine):
         self.smooth_onset = self.smooth_onset + (self.onset_width_share - self.smooth_onset) * (1 - math.exp(-self.smoothing_rate * dt))
         # it means where it is now + the gap between it and where it wants to be then the smoothing equation
 
+        # height smoothing
+        self.smooth_feature_height = self.smooth_feature_height + (self.feature_height - self.smooth_feature_height) * (1 - math.exp(-self.smoothing_rate * dt))
        
        
        
@@ -283,17 +421,66 @@ class PygameEngine(BaseEngine):
         # pygame.gfxdraw.circle(self.screen, int(self.amp_position_x), int(self.amp_position_y), int(self.amplitude_radius), (255, 0, 0))
 
         # screen share rectangles
-        pygame.gfxdraw.box(self.screen, pygame.Rect(0, 0, int(self.smooth_bass), self.height), self.bass_colour) # draw bass rectangle
-        pygame.gfxdraw.box(self.screen, pygame.Rect(int(self.smooth_bass), 0, int(self.smooth_treble), self.height), self.treble_colour) # draw treble rectangle directly after bass 
-        pygame.gfxdraw.box(self.screen, pygame.Rect(int(self.smooth_bass + self.smooth_treble), 0, int(self.smooth_mid), self.height), self.mid_colour) 
-        pygame.gfxdraw.box(self.screen, pygame.Rect(int(self.smooth_bass + self.smooth_treble + self.smooth_mid), 0, int(self.smooth_centroid), self.height), self.centroid_colour) 
-        pygame.gfxdraw.box(self.screen, pygame.Rect(int(self.smooth_bass + self.smooth_treble + self.smooth_mid + self.smooth_centroid), 0, int(self.smooth_onset), self.height), self.onset_colour)
+        pygame.gfxdraw.box(self.screen, pygame.Rect( 
+                    0, # where it starts from the left
+                    int(self.default_feature_height - self.smooth_feature_height), # where it starts from the top, during isolate mode it uses the feature height to stay at the default height
+                    int(self.smooth_bass), # width, doesnt change during isolate mode
+                    int(self.smooth_feature_height) # height, changes during isolate mode
+                ), 
+            self.bass_colour
+        )
+        pygame.gfxdraw.box(self.screen, pygame.Rect(
+                    int(self.smooth_bass), 
+                    int(self.default_feature_height - self.smooth_feature_height), 
+                    int(self.smooth_treble), 
+                    int(self.smooth_feature_height)
+                ), 
+            self.treble_colour
+        )
+        pygame.gfxdraw.box(self.screen, pygame.Rect(
+                    int(self.smooth_bass + self.smooth_treble), 
+                    int(self.default_feature_height - self.smooth_feature_height), 
+                    int(self.smooth_mid), 
+                    int(self.smooth_feature_height)
+                ), 
+            self.mid_colour
+        )
+        pygame.gfxdraw.box(self.screen, pygame.Rect(
+                    int(self.smooth_bass + self.smooth_treble + self.smooth_mid), 
+                    int(self.default_feature_height - self.smooth_feature_height), 
+                    int(self.smooth_centroid), 
+                    int(self.smooth_feature_height)
+                ), 
+            self.centroid_colour
+        )
+        pygame.gfxdraw.box(self.screen, pygame.Rect(
+                    int(self.smooth_bass + self.smooth_treble + self.smooth_mid + self.smooth_centroid), 
+                    int(self.default_feature_height - self.smooth_feature_height), 
+                    int(self.smooth_onset), 
+                    int(self.smooth_feature_height)
+                ), 
+            self.onset_colour
+        )
 
         # buttons
         pygame.gfxdraw.box(self.screen, self.button_left, (255, 255, 0)) # draw button box
         pygame.gfxdraw.box(self.screen, self.button_right, (255, 255, 0))
+        pygame.gfxdraw.box(self.screen, self.button_select, (255, 255, 0))
         self.screen.blit(self.button_left_text, (self.button_left.x + 75, self.button_left.y + 50)) # draw button text
         self.screen.blit(self.button_right_text, (self.button_right.x + 75, self.button_right.y + 50))
+        self.screen.blit(self.button_select_text, (self.button_select.x + 75, self.button_select.y + 50))
+
+        # feature text
+        self.screen.blit(self.bass_text, (self.width * 0.05, self.height * 0.78))
+        self.screen.blit(self.treble_text, (self.width * 0.05, self.height * 0.82))
+        self.screen.blit(self.mid_text, (self.width * 0.05, self.height * 0.86))
+        self.screen.blit(self.centroid_text, (self.width * 0.05, self.height * 0.90))
+        self.screen.blit(self.onset_text, (self.width * 0.05, self.height * 0.94))
+
+        # stat sheet text
+        self.screen.blit(self.stat_highest_text, (self.width * 0.75, self.height * 0.78))
+        self.screen.blit(self.stat_lowest_text, (self.width * 0.75, self.height * 0.82))
+        self.screen.blit(self.stat_current_text, (self.width * 0.75, self.height * 0.86))
 
         pygame.display.flip()
         
