@@ -35,6 +35,7 @@ class PygameEngine(BaseEngine):
         self.smallest_onset = 10000000000
 
         self.total_features = 5
+        self.total_feature_boxes = 4
 
         # features normalised
         self.treble_normalised = 0
@@ -49,15 +50,13 @@ class PygameEngine(BaseEngine):
         self.mid_width_share = 0
         self.treble_width_share = 0
         self.centroid_width_share = 0
-        self.onset_width_share = 0
 
         # smoothing is 1 - math.exp(-rate * delta_time)
         self.smoothing_rate = 6
-        self.smooth_bass = self.width / self.total_features # the bars slide away from equal share, where they would be on frame 0
-        self.smooth_treble = self.width / self.total_features
-        self.smooth_mid = self.width / self.total_features
-        self.smooth_centroid = self.width / self.total_features
-        self.smooth_onset = self.width / self.total_features
+        self.smooth_bass = self.width / self.total_feature_boxes # the bars slide away from equal share, where they would be on frame 0
+        self.smooth_treble = self.width / self.total_feature_boxes
+        self.smooth_mid = self.width / self.total_feature_boxes
+        self.smooth_centroid = self.width / self.total_feature_boxes
 
         # feature selection
         self.bass_selection = 1
@@ -265,19 +264,17 @@ class PygameEngine(BaseEngine):
             self.onset_normalised = 0
 
         # screen space share update
-        self.total_share = self.bass_normalised + self.treble_normalised + self.mid_normalised + self.centroid_normalised + self.onset_normalised # we need to know what to divide by get individual share           
+        self.total_share = self.bass_normalised + self.treble_normalised + self.mid_normalised + self.centroid_normalised # we need to know what to divide by get individual share           
         if self.total_share > 0: # stops a 0 division
             self.bass_width_share = self.bass_normalised / self.total_share * self.width
             self.treble_width_share = self.treble_normalised / self.total_share * self.width
             self.mid_width_share = self.mid_normalised / self.total_share * self.width
             self.centroid_width_share = self.centroid_normalised / self.total_share * self.width
-            self.onset_width_share = self.onset_normalised / self.total_share * self.width
         else: # each rectangle gets an equal share of the screen if its 0 
-            self.bass_width_share = self.width / self.total_features
-            self.treble_width_share = self.width / self.total_features
-            self.mid_width_share = self.width / self.total_features
-            self.centroid_width_share = self.width / self.total_features
-            self.onset_width_share = self.width / self.total_features
+            self.bass_width_share = self.width / self.total_feature_boxes
+            self.treble_width_share = self.width / self.total_feature_boxes
+            self.mid_width_share = self.width / self.total_feature_boxes
+            self.centroid_width_share = self.width / self.total_feature_boxes
 
         # isolate mode logic overwrites screen space share values
         if self.isolate_mode == True and self.selected_feature == 1: 
@@ -285,13 +282,13 @@ class PygameEngine(BaseEngine):
             self.treble_width_share = 0
             self.mid_width_share = 0
             self.centroid_width_share = 0
-            self.onset_width_share = 0
 
             self.bass_text = self.feature_font.render("  Bass", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
             self.mid_text = self.feature_font.render("", True, self.mid_colour)
             self.centroid_text = self.feature_font.render("", True, self.centroid_colour)
             self.onset_text = self.feature_font.render("", True, self.onset_colour)
+
 
             self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_bass, 2)), True, self.bass_colour)
             self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_bass, 2)), True, self.bass_colour)
@@ -302,13 +299,13 @@ class PygameEngine(BaseEngine):
             self.treble_width_share = self.width
             self.mid_width_share = 0
             self.centroid_width_share = 0
-            self.onset_width_share = 0
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("  Treble", True, self.treble_colour)
             self.mid_text = self.feature_font.render("", True, self.mid_colour)
             self.centroid_text = self.feature_font.render("", True, self.centroid_colour)
             self.onset_text = self.feature_font.render("", True, self.onset_colour)
+
 
             self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_treble, 2)), True, self.treble_colour)
             self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_treble, 2)), True, self.treble_colour)
@@ -319,13 +316,13 @@ class PygameEngine(BaseEngine):
             self.treble_width_share = 0
             self.mid_width_share = self.width
             self.centroid_width_share = 0
-            self.onset_width_share = 0
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
             self.mid_text = self.feature_font.render("  Mid", True, self.mid_colour)
             self.centroid_text = self.feature_font.render("", True, self.centroid_colour)
             self.onset_text = self.feature_font.render("", True, self.onset_colour)
+
 
             self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_mid, 2)), True, self.mid_colour)
             self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_mid, 2)), True, self.mid_colour)
@@ -336,13 +333,12 @@ class PygameEngine(BaseEngine):
             self.treble_width_share = 0
             self.mid_width_share = 0
             self.centroid_width_share = self.width
-            self.onset_width_share = 0
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
             self.mid_text = self.feature_font.render("", True, self.mid_colour)
+            self.onset_text = self.feature_font.render("", True, self.onset_colour)     
             self.centroid_text = self.feature_font.render("  Centroid", True, self.centroid_colour)
-            self.onset_text = self.feature_font.render("", True, self.onset_colour)
 
             self.stat_highest_text = self.feature_font.render("Highest: " + str(round(self.biggest_centroid, 2)), True, self.centroid_colour)
             self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_centroid, 2)), True, self.centroid_colour)
@@ -353,7 +349,6 @@ class PygameEngine(BaseEngine):
             self.treble_width_share = 0
             self.mid_width_share = 0
             self.centroid_width_share = 0
-            self.onset_width_share = self.width
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
@@ -374,8 +369,6 @@ class PygameEngine(BaseEngine):
             self.feature_height = self.mid_normalised * self.default_feature_height
         elif self.selected_feature == 4 and self.isolate_mode == True:
             self.feature_height = self.centroid_normalised * self.default_feature_height
-        elif self.selected_feature == 5 and self.isolate_mode == True:
-            self.feature_height = self.onset_normalised * self.default_feature_height
         else:
             self.feature_height = self.default_feature_height
 
@@ -384,7 +377,6 @@ class PygameEngine(BaseEngine):
         self.smooth_treble = self.smooth_treble + (self.treble_width_share - self.smooth_treble) * (1 - math.exp(-self.smoothing_rate * dt))
         self.smooth_mid = self.smooth_mid + (self.mid_width_share - self.smooth_mid) * (1 - math.exp(-self.smoothing_rate * dt))
         self.smooth_centroid = self.smooth_centroid + (self.centroid_width_share - self.smooth_centroid) * (1 - math.exp(-self.smoothing_rate * dt))
-        self.smooth_onset = self.smooth_onset + (self.onset_width_share - self.smooth_onset) * (1 - math.exp(-self.smoothing_rate * dt))
         # it means where it is now + the gap between it and where it wants to be then the smoothing equation
 
         # height smoothing
@@ -452,14 +444,6 @@ class PygameEngine(BaseEngine):
                     int(self.smooth_feature_height)
                 ), 
             self.centroid_colour
-        )
-        pygame.gfxdraw.box(self.screen, pygame.Rect(
-                    int(self.smooth_bass + self.smooth_treble + self.smooth_mid + self.smooth_centroid), 
-                    int(self.default_feature_height - self.smooth_feature_height), 
-                    int(self.smooth_onset), 
-                    int(self.smooth_feature_height)
-                ), 
-            self.onset_colour
         )
 
         # buttons
