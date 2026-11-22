@@ -35,13 +35,17 @@ class PygameEngine(BaseEngine):
         self.smallest_onset = 10000000000
 
         self.total_features = 5
-        self.total_feature_boxes = 4
+        self.total_feature_boxes = 3
 
         # onset glow 
         self.onset_glow = 0
         self.onset_glow_fade = 2
         self.alpha = 0
-    
+
+        # centroid warmth
+        self.centroid_warmth = 0
+        self.centroid_warmth_fade = 0
+
         # features normalised
         self.treble_normalised = 0
         self.mid_normalised = 0
@@ -54,14 +58,12 @@ class PygameEngine(BaseEngine):
         self.bass_width_share = 0
         self.mid_width_share = 0
         self.treble_width_share = 0
-        self.centroid_width_share = 0
 
         # smoothing is 1 - math.exp(-rate * delta_time)
-        self.smoothing_rate = 6
+        self.smoothing_rate = 5
         self.smooth_bass = self.width / self.total_feature_boxes # the bars slide away from equal share, where they would be on frame 0
         self.smooth_treble = self.width / self.total_feature_boxes
         self.smooth_mid = self.width / self.total_feature_boxes
-        self.smooth_centroid = self.width / self.total_feature_boxes
 
         # feature selection
         self.bass_selection = 1
@@ -69,14 +71,30 @@ class PygameEngine(BaseEngine):
         self.mid_selection = 3
         self.centroid_selection = 4
         self.onset_selection = 5
+
         self.selected_feature = 1
 
-        # feature default colours
+        # feature text colours
         self.bass_colour = (92, 0, 69)
         self.treble_colour = (31, 122, 153)
         self.mid_colour = (153, 51, 255)
         self.centroid_colour = (92, 31, 153)
         self.onset_colour = (61, 153, 61)
+
+        # feature box default colours
+        self.bass_box_colour = (127, 127, 127)
+        self.treble_box_colour = (127, 127, 127)
+        self.mid_box_colour = (127, 127, 127)
+
+        # feature box warm colours
+        self.bass_box_warm = (110, 25, 15)
+        self.treble_box_warm = (160, 120, 15)
+        self.mid_box_warm = (140, 60, 10)
+
+        # feature box cold colours
+        self.bass_box_cold = (30, 25, 110)
+        self.treble_box_cold = (20, 120, 140)
+        self.mid_box_cold = (15, 70, 130)
 
         # feature bar height
         self.feature_height = self.height * 0.75
@@ -97,8 +115,8 @@ class PygameEngine(BaseEngine):
 
         # button text
         self.button_font = pygame.font.Font(None, 40) # loads font (none is pygame default)
-        self.button_left_text = self.button_font.render("Left", True, (0, 0, 0)) # text to image
-        self.button_right_text = self.button_font.render("Right", True, (0, 0, 0))
+        self.button_left_text = self.button_font.render("Previous", True, (0, 0, 0)) # text to image
+        self.button_right_text = self.button_font.render("Next", True, (0, 0, 0))
         self.button_select_text = self.button_font.render("Select", True, (0, 0, 0))
 
         # stat sheet and feature text
@@ -170,9 +188,9 @@ class PygameEngine(BaseEngine):
             self.stat_lowest_text = self.feature_font.render("", True, self.bass_colour)
             self.stat_current_text = self.feature_font.render("", True, self.bass_colour)
 
-        # feature selection highlight changes the colour of the box and text for the selected feauture
+        # feature selection highlight changes the colour of the text only for the selected feauture
         if self.selected_feature == 1:
-            self.bass_colour = (153, 0, 115) # makes the box and text lighter to show its selected
+            self.bass_colour = (153, 0, 115) # makes the text lighter to show its selected
             self.bass_text = self.feature_font.render(">  Bass", True, self.bass_colour)
         else:
             self.bass_colour = (92, 0, 69)
@@ -184,7 +202,7 @@ class PygameEngine(BaseEngine):
             self.treble_colour = (31, 122, 153)
             self.treble_text = self.feature_font.render("  Treble", True, self.treble_colour)
         if self.selected_feature == 3:
-            self.mid_colour = (153, 51, 255)
+            self.mid_colour = (79, 51, 125)
             self.mid_text = self.feature_font.render(">  Mid", True, self.mid_colour)
         else:
             self.mid_colour = (153, 51, 255)
@@ -269,17 +287,15 @@ class PygameEngine(BaseEngine):
             self.onset_normalised = 0
 
         # screen space share update
-        self.total_share = self.bass_normalised + self.treble_normalised + self.mid_normalised + self.centroid_normalised # we need to know what to divide by get individual share           
+        self.total_share = self.bass_normalised + self.treble_normalised + self.mid_normalised # we need to know what to divide by get individual share           
         if self.total_share > 0: # stops a 0 division
             self.bass_width_share = self.bass_normalised / self.total_share * self.width
             self.treble_width_share = self.treble_normalised / self.total_share * self.width
             self.mid_width_share = self.mid_normalised / self.total_share * self.width
-            self.centroid_width_share = self.centroid_normalised / self.total_share * self.width
         else: # each rectangle gets an equal share of the screen if its 0 
             self.bass_width_share = self.width / self.total_feature_boxes
             self.treble_width_share = self.width / self.total_feature_boxes
             self.mid_width_share = self.width / self.total_feature_boxes
-            self.centroid_width_share = self.width / self.total_feature_boxes
 
         # onset glow update
         self.onset_glow = self.onset_glow - self.onset_glow_fade * dt # glow fades over time
@@ -287,16 +303,24 @@ class PygameEngine(BaseEngine):
             self.onset_glow = 0
         if self.onset_normalised > self.onset_glow: # sets glow to normalised value if its higher
             self.onset_glow = self.onset_normalised
-        self.alpha = self.onset_glow * 100 # 100 is strongest glow
+        if self.selected_feature != 4 and self.isolate_mode == True: # if centroid is not selected 
+            self.alpha = int(self.onset_glow * 100) # 100 is strongest glow
+        else:
+            self.alpha = 0
         self.onset_glow_colour = (255, 255, 255, self.alpha)
-        
 
+        # centroid warmth update
+        self.centroid_warmth_fade = self.centroid_normalised * 3 # 3 is the scaler for wamrth change, so the colour is more visible
+        if self.centroid_warmth_fade > 1: # pygame's lerp must be between 0 and 1
+            self.centroid_warmth_fade = 1
+        if self.centroid_warmth_fade < 0:
+            self.centroid_warmth_fade = 0
+        
         # isolate mode logic overwrites screen space share values
         if self.isolate_mode == True and self.selected_feature == 1: 
             self.bass_width_share = self.width
             self.treble_width_share = 0
             self.mid_width_share = 0
-            self.centroid_width_share = 0
 
             self.bass_text = self.feature_font.render("  Bass", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
@@ -313,7 +337,6 @@ class PygameEngine(BaseEngine):
             self.bass_width_share = 0
             self.treble_width_share = self.width
             self.mid_width_share = 0
-            self.centroid_width_share = 0
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("  Treble", True, self.treble_colour)
@@ -330,7 +353,6 @@ class PygameEngine(BaseEngine):
             self.bass_width_share = 0
             self.treble_width_share = 0
             self.mid_width_share = self.width
-            self.centroid_width_share = 0
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
@@ -344,10 +366,9 @@ class PygameEngine(BaseEngine):
             self.stat_current_text = self.feature_font.render("Current: " + str(round(self.features.get("mid", 0), 2)), True, self.mid_colour)
 
         elif self.isolate_mode == True and self.selected_feature == 4:
-            self.bass_width_share = 0
-            self.treble_width_share = 0
-            self.mid_width_share = 0
-            self.centroid_width_share = self.width
+            self.bass_width_share = self.width / self.total_feature_boxes
+            self.treble_width_share = self.width / self.total_feature_boxes
+            self.mid_width_share = self.width / self.total_feature_boxes
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
@@ -359,11 +380,10 @@ class PygameEngine(BaseEngine):
             self.stat_lowest_text = self.feature_font.render("Lowest: " + str(round(self.smallest_centroid, 2)), True, self.centroid_colour)
             self.stat_current_text = self.feature_font.render("Current: " + str(round(self.features.get("centroid", 0), 2)), True, self.centroid_colour)
 
-        elif self.isolate_mode == True and self.selected_feature == 5:
+        elif self.isolate_mode == True and self.selected_feature == 5: 
             self.bass_width_share = 0
             self.treble_width_share = 0
             self.mid_width_share = 0
-            self.centroid_width_share = 0
 
             self.bass_text = self.feature_font.render("", True, self.bass_colour)
             self.treble_text = self.feature_font.render("", True, self.treble_colour)
@@ -382,25 +402,23 @@ class PygameEngine(BaseEngine):
             self.feature_height = self.treble_normalised * self.default_feature_height
         elif self.selected_feature == 3 and self.isolate_mode == True:
             self.feature_height = self.mid_normalised * self.default_feature_height
-        elif self.selected_feature == 4 and self.isolate_mode == True:
-            self.feature_height = self.centroid_normalised * self.default_feature_height
         else:
             self.feature_height = self.default_feature_height
 
-        # width smoothing   starting point                    how far away it is                        smoothing equation
+        # width smoothing   move by this amount       the gap remaining                   smoothing equation, a small amount of the gap
         self.smooth_bass = self.smooth_bass + (self.bass_width_share - self.smooth_bass) * (1 - math.exp(-self.smoothing_rate * dt))
         self.smooth_treble = self.smooth_treble + (self.treble_width_share - self.smooth_treble) * (1 - math.exp(-self.smoothing_rate * dt))
         self.smooth_mid = self.smooth_mid + (self.mid_width_share - self.smooth_mid) * (1 - math.exp(-self.smoothing_rate * dt))
-        self.smooth_centroid = self.smooth_centroid + (self.centroid_width_share - self.smooth_centroid) * (1 - math.exp(-self.smoothing_rate * dt))
-        # it means where it is now + the gap between it and where it wants to be then the smoothing equation
 
         # height smoothing
         self.smooth_feature_height = self.smooth_feature_height + (self.feature_height - self.smooth_feature_height) * (1 - math.exp(-self.smoothing_rate * dt))
        
-       
-       
-       
-       
+        # colour smoothing
+        self.centroid_warmth = self.centroid_warmth + (self.centroid_warmth_fade - self.centroid_warmth) * (1 - math.exp(-self.smoothing_rate * dt))
+        self.bass_warmth_colour = pygame.Color(self.bass_box_warm).lerp(self.bass_box_cold, self.centroid_warmth)
+        self.mid_warmth_colour = pygame.Color(self.mid_box_warm).lerp(self.mid_box_cold, self.centroid_warmth)
+        self.treble_warmth_colour = pygame.Color(self.treble_box_warm).lerp(self.treble_box_cold, self.centroid_warmth)
+        #                                       start at default colour        change to cold    speed set by warmth value
        
        
        
@@ -434,7 +452,7 @@ class PygameEngine(BaseEngine):
                     int(self.smooth_bass), # width, doesnt change during isolate mode
                     int(self.smooth_feature_height) # height, changes during isolate mode
                 ), 
-            self.bass_colour
+            self.bass_warmth_colour
         )
         pygame.gfxdraw.box(self.screen, pygame.Rect(
                     int(self.smooth_bass), 
@@ -442,7 +460,7 @@ class PygameEngine(BaseEngine):
                     int(self.smooth_treble), 
                     int(self.smooth_feature_height)
                 ), 
-            self.treble_colour
+            self.treble_warmth_colour
         )
         pygame.gfxdraw.box(self.screen, pygame.Rect(
                     int(self.smooth_bass + self.smooth_treble), 
@@ -450,15 +468,7 @@ class PygameEngine(BaseEngine):
                     int(self.smooth_mid), 
                     int(self.smooth_feature_height)
                 ), 
-            self.mid_colour
-        )
-        pygame.gfxdraw.box(self.screen, pygame.Rect(
-                    int(self.smooth_bass + self.smooth_treble + self.smooth_mid), 
-                    int(self.default_feature_height - self.smooth_feature_height), 
-                    int(self.smooth_centroid), 
-                    int(self.smooth_feature_height)
-                ), 
-            self.centroid_colour
+            self.mid_warmth_colour
         )
 
         # onset glow rectangle
