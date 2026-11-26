@@ -13,6 +13,9 @@ class PygameEngine(BaseEngine):
         self.screen = pygame.display.set_mode((self.width, self.height))
         pygame.display.set_caption(self.title)
 
+        pygame.mixer.music.load("audio/track.wav")
+        pygame.mixer.music.play(-1)
+
         self.mouse_pos = (0, 0)
         self.clock = pygame.time.Clock()
         self.delta_time = True
@@ -87,14 +90,14 @@ class PygameEngine(BaseEngine):
         self.mid_box_colour = (127, 127, 127)
 
         # feature box warm colours
-        self.bass_box_warm = (110, 25, 15)
-        self.treble_box_warm = (160, 120, 15)
-        self.mid_box_warm = (140, 60, 10)
+        self.bass_box_warm = (110, 0, 35)
+        self.treble_box_warm = (170, 140, 10)
+        self.mid_box_warm = (170, 80, 0)
 
         # feature box cold colours
-        self.bass_box_cold = (30, 25, 110)
-        self.treble_box_cold = (20, 120, 140)
-        self.mid_box_cold = (15, 70, 130)
+        self.bass_box_cold = (60, 10, 110)
+        self.treble_box_cold = (10, 130, 130)
+        self.mid_box_cold = (0, 80, 170)
 
         # feature bar height
         self.feature_height = self.height * 0.75
@@ -303,7 +306,7 @@ class PygameEngine(BaseEngine):
             self.onset_glow = 0
         if self.onset_normalised > self.onset_glow: # sets glow to normalised value if its higher
             self.onset_glow = self.onset_normalised
-        if self.selected_feature != 4 and self.isolate_mode == True: # if centroid is not selected 
+        if self.selected_feature == 5 or self.isolate_mode == False:
             self.alpha = int(self.onset_glow * 100) # 100 is strongest glow
         else:
             self.alpha = 0
@@ -424,8 +427,6 @@ class PygameEngine(BaseEngine):
        
        
        
-       
-       
         # checking normalisations
         # print("treble normalised: ", round(self.treble_normalised, 2))
         # print("bass normalised: ", round(self.bass_normalised, 2))
@@ -472,14 +473,15 @@ class PygameEngine(BaseEngine):
         )
 
         # onset glow rectangle
-        pygame.gfxdraw.box(self.screen, pygame.Rect(
-                    0, 
-                    int(self.default_feature_height - self.smooth_feature_height), 
-                    self.width, 
-                    int(self.smooth_feature_height)
-                ), 
-            self.onset_glow_colour
-        )
+        if self.alpha > 20:
+            pygame.gfxdraw.box(self.screen, pygame.Rect(
+                        0, 
+                        int(self.default_feature_height - self.smooth_feature_height), 
+                        self.width, 
+                        int(self.smooth_feature_height)
+                    ), 
+                self.onset_glow_colour
+            )
 
         # buttons
         pygame.gfxdraw.box(self.screen, self.button_left, (255, 255, 0)) # draw button box
