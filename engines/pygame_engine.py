@@ -10,7 +10,7 @@ from audio.pipeline import AudioPipeline
 class PygameEngine(BaseEngine): 
     def setup(self) -> None: # these are values to be stored in by update and used in render
         pygame.init()
-        self.screen = pygame.display.set_mode((self.width, self.height))
+        self.screen = pygame.display.set_mode((self.width, self.height), pygame.FULLSCREEN | pygame.SCALED)
         pygame.display.set_caption(self.title)
 
         pygame.mixer.music.load("audio/track.wav")
