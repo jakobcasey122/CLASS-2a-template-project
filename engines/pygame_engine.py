@@ -233,6 +233,8 @@ class PygameEngine(BaseEngine):
                 self.dt_warning = True
         if dt >= self.max_dt: # set dt back to 0.1 if it goes over
             dt = self.max_dt
+        # prints fps
+        print("fps:", round(1 / dt, 2))
 
         # # amplitutde circle movement & radius logic
         # self.amplitude_radius = 100 + (2700 * self.features.get("amplitude", 0)) # 2700 is my scaler for amplitutude 

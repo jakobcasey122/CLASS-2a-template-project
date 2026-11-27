@@ -23,6 +23,9 @@ class AudioPipeline:
         self.treble_edge = round(4000 * self.window_size / self.sample_rate)
         self.previous_magnitude = np.zeros(self.window_size // 2 + 1) # a list of 513 zeros to store the previous magnitude
 
+        self.music_current = 0
+        self.music_previous = 0
+
     def load(self) -> np.ndarray:
         self.signal, _ = librosa.load(self.file_path, sr=self.sample_rate)
         return self.signal
@@ -38,6 +41,10 @@ class AudioPipeline:
         This return value is passed directly into engine.update().
         """
 
+        self.music_current = time.perf_counter()
+        dt = self.music_current - self.music_previous
+        self.music_previous = self.music_current
+
         # making an if statement so if posiiton exceeds signal length it resets 
         # (it basicly loops when the song ends)
         if self.position + self.window_size > len(self.signal):
@@ -47,7 +54,7 @@ class AudioPipeline:
         windowstart = int(self.position)
         window = self.signal[windowstart:windowstart + self.window_size]
         rms_value = np.sqrt(np.mean(window**2)) # amplitude from raw audio before split
-        self.position = self.position + self.sample_rate / 60 # move position forward by sample rate
+        self.position = self.position + self.sample_rate * dt # move the position by the sample rate, held back by dt, to allow 60 fps sampling
 
         # hann and fft the window, lines 30-31 scratch2 23.10.26
         hann_window = window * np.hanning(self.window_size)
