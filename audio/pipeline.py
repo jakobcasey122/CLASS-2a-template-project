@@ -47,7 +47,7 @@ class AudioPipeline:
         windowstart = int(self.position)
         window = self.signal[windowstart:windowstart + self.window_size]
         rms_value = np.sqrt(np.mean(window**2)) # amplitude from raw audio before split
-        self.position = self.position + self.sample_rate # move position forward by sample rate
+        self.position = self.position + self.sample_rate / 60 # move position forward by sample rate
 
         # hann and fft the window, lines 30-31 scratch2 23.10.26
         hann_window = window * np.hanning(self.window_size)
