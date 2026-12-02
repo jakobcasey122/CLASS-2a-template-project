@@ -19,9 +19,8 @@ class PygameEngine(BaseEngine):
         self.mouse_pos = (0, 0)
         self.clock = pygame.time.Clock()
         self.delta_time = True
-
-        # ISOLATE MODE
         self.isolate_mode = False
+        self.performance_mode = False
 
         # feature storage
         self.features = {}
@@ -127,7 +126,6 @@ class PygameEngine(BaseEngine):
 
         # dt
         self.dt_warning = False
-        self.max_dt = 0.1 # stops the objects from teleporting
 
         # self.dt_print = False
         # self.frame_count = 0
@@ -231,10 +229,6 @@ class PygameEngine(BaseEngine):
             if self.dt_warning == False: # a print warning incase i forgor to turn on dt
                 print("WARNING: DT is off")
                 self.dt_warning = True
-        if dt >= self.max_dt: # set dt back to 0.1 if it goes over
-            dt = self.max_dt
-        # prints fps
-        print("fps:", round(1 / dt, 2))
 
         # # amplitutde circle movement & radius logic
         # self.amplitude_radius = 100 + (2700 * self.features.get("amplitude", 0)) # 2700 is my scaler for amplitutude 
@@ -306,7 +300,7 @@ class PygameEngine(BaseEngine):
         self.onset_glow = self.onset_glow - self.onset_glow_fade * dt # glow fades over time
         if self.onset_glow < 0: # stops the glow from going below 0
             self.onset_glow = 0
-        if self.onset_normalised > self.onset_glow: # sets glow to normalised value if its higher
+        if self.onset_normalised > self.onset_glow: # jumps to a new glow if its higher than the current glow, for when beats overlsp
             self.onset_glow = self.onset_normalised
         if self.selected_feature == 5 or self.isolate_mode == False:
             self.alpha = int(self.onset_glow * 100) # 100 is strongest glow
@@ -320,6 +314,10 @@ class PygameEngine(BaseEngine):
             self.centroid_warmth_fade = 1
         if self.centroid_warmth_fade < 0:
             self.centroid_warmth_fade = 0
+        if self.selected_feature == 4 or self.isolate_mode == False:
+            self.centroid_warmth = self.centroid_warmth_fade
+        else:
+            self.centroid_warmth = 0
         
         # isolate mode logic overwrites screen space share values
         if self.isolate_mode == True and self.selected_feature == 1: 
@@ -445,10 +443,15 @@ class PygameEngine(BaseEngine):
         #     self.time_total = 0
 
     def render(self) -> None: # draw stuff every frame
+
+        t0 = time.perf_counter()
+
         self.screen.fill(BACKGROUND_COLOR)
         # pygame.gfxdraw.circle(self.screen, int(self.amp_position_x), int(self.amp_position_y), int(self.amplitude_radius), (255, 0, 0))
 
         # screen share rectangles
+        t1 = time.perf_counter()
+
         pygame.gfxdraw.box(self.screen, pygame.Rect( 
                     0, # where it starts from the left
                     int(self.default_feature_height - self.smooth_feature_height), # where it starts from the top, during isolate mode it uses the feature height to stay at the default height
@@ -457,6 +460,9 @@ class PygameEngine(BaseEngine):
                 ), 
             self.bass_warmth_colour
         )
+
+        t2 = time.perf_counter()
+
         pygame.gfxdraw.box(self.screen, pygame.Rect(
                     int(self.smooth_bass), 
                     int(self.default_feature_height - self.smooth_feature_height), 
@@ -465,6 +471,9 @@ class PygameEngine(BaseEngine):
                 ), 
             self.treble_warmth_colour
         )
+
+        t3 = time.perf_counter()
+        
         pygame.gfxdraw.box(self.screen, pygame.Rect(
                     int(self.smooth_bass + self.smooth_treble), 
                     int(self.default_feature_height - self.smooth_feature_height), 
@@ -473,6 +482,8 @@ class PygameEngine(BaseEngine):
                 ), 
             self.mid_warmth_colour
         )
+        
+        t4 = time.perf_counter()
 
         # onset glow rectangle
         if self.alpha > 20:
@@ -485,13 +496,20 @@ class PygameEngine(BaseEngine):
                 self.onset_glow_colour
             )
 
+        t5 = time.perf_counter()
+
         # buttons
         pygame.gfxdraw.box(self.screen, self.button_left, (255, 255, 0)) # draw button box
         pygame.gfxdraw.box(self.screen, self.button_right, (255, 255, 0))
         pygame.gfxdraw.box(self.screen, self.button_select, (255, 255, 0))
+
+        t6 = time.perf_counter()
+
         self.screen.blit(self.button_left_text, (self.button_left.x + 75, self.button_left.y + 50)) # draw button text
         self.screen.blit(self.button_right_text, (self.button_right.x + 75, self.button_right.y + 50))
         self.screen.blit(self.button_select_text, (self.button_select.x + 75, self.button_select.y + 50))
+
+        t7 = time.perf_counter()
 
         # feature text
         self.screen.blit(self.bass_text, (self.width * 0.05, self.height * 0.78))
@@ -500,10 +518,27 @@ class PygameEngine(BaseEngine):
         self.screen.blit(self.centroid_text, (self.width * 0.05, self.height * 0.90))
         self.screen.blit(self.onset_text, (self.width * 0.05, self.height * 0.94))
 
+        t8 = time.perf_counter()
+
         # stat sheet text
         self.screen.blit(self.stat_highest_text, (self.width * 0.75, self.height * 0.78))
         self.screen.blit(self.stat_lowest_text, (self.width * 0.75, self.height * 0.82))
         self.screen.blit(self.stat_current_text, (self.width * 0.75, self.height * 0.86))
+
+        t9 = time.perf_counter()
+
+        # print performance mode
+        if self.performance_mode == True:
+            print("Fill ", round((t1 - t0) * 1000, 2), "ms")
+            print("Bass ", round((t2 - t1) * 1000, 2), "ms")
+            print("Treble ", round((t3 - t2) * 1000, 2), "ms")
+            print("Mid ", round((t4 - t3) * 1000, 2), "ms")
+            print("Onset ", round((t5 - t4) * 1000, 2), "ms")
+            print("Buttons ", round((t6 - t5) * 1000, 2), "ms")
+            print("Button Text ", round((t7 - t6) * 1000, 2), "ms")
+            print("Feature Text ", round((t8 - t7) * 1000, 2), "ms")
+            print("Stat Sheet Text ", round((t9 - t8) * 1000, 2), "ms")
+            print("Headroom ", round((0.01667 - ((t1 - t0) + (t2 - t1) + (t3 - t2) + (t4 - t3) + (t5 - t4) + (t6 - t5) + (t7 - t6) + (t8 - t7) + (t9 - t8))) * 1000, 2), "ms")
 
         pygame.display.flip()
         

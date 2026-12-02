@@ -40,7 +40,7 @@ class AudioPipeline:
 
         This return value is passed directly into engine.update().
         """
-
+        # dt logic
         self.music_current = time.perf_counter()
         dt = self.music_current - self.music_previous
         self.music_previous = self.music_current
